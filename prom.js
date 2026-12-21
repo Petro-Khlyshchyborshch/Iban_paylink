@@ -173,23 +173,28 @@
       root.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
       const pdf = await root.pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
       const out = [];
+      let photo = null;
       for (let n = 1; n <= Math.min(pdf.numPages, 3); n++) {
         const page = await pdf.getPage(n), vp0 = page.getViewport({ scale: 1 });
         const vp = page.getViewport({ scale: 1080 / vp0.width });
         const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
         await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+        if (!photo) photo = c; // кольорова перша сторінка — для картинки замовлення
         out.push(prepare(c, c.width, c.height));
       }
-      return out;
+      return { pages: out, photo };
     }
     const bmp = await createImageBitmap(file);
-    return [prepare(bmp, bmp.width, bmp.height)];
+    const c = document.createElement('canvas'), k = Math.min(1, 1600 / bmp.width);
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    return { pages: [prepare(bmp, bmp.width, bmp.height)], photo: c };
   }
 
   let worker = null;
   async function recognizeFile(file, onStep) {
     onStep && onStep('Готую файл…');
-    const pages = await pagesOf(file);
+    const { pages, photo } = await pagesOf(file);
     await load(TESS);
     if (!worker) {
       onStep && onStep('Завантажую розпізнавання (перший раз — кілька МБ)…');
@@ -203,7 +208,9 @@
       const { data } = await worker.recognize(c, {}, { blocks: true });
       lines = lines.concat(linesFromData(data));
     }
-    return parseOrder(lines);
+    const r = parseOrder(lines);
+    r.image = photo ? await new Promise(res => photo.toBlob(res, 'image/jpeg', 0.85)) : null;
+    return r;
   }
 
   root.PromOrder = { fixWord, linesFromData, parseOrder, recognizeFile };

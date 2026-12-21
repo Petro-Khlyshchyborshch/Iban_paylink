@@ -115,6 +115,11 @@ button:disabled{opacity:.45;cursor:default}
 <label>Початок повідомлення <small>ваш текст перед посиланням, необов'язково</small><textarea id="prefix" maxlength="1000" placeholder="Добрий день! Дякуємо за замовлення."></textarea></label>
 <label>Товари <small>заповнюється із замовлення Prom, можна редагувати</small><textarea id="items" maxlength="2000" placeholder="Назва товару — 1 шт. × 250 грн"></textarea></label>
 <label class="check"><input type="checkbox" id="showItems"><span>Додати товари в повідомлення</span></label>
+<div class="card" id="imgBox" hidden>
+<img id="imgPrev" alt="Картинка замовлення" style="width:100%;max-height:420px;object-fit:contain;border-radius:8px;background:#000">
+<label class="check"><input type="checkbox" id="sendImg" checked><span>Надіслати картинку замовлення замість списку товарів <small style="display:block">картинка йде лише через «Поділитися»</small></span></label>
+<div class="row"><a id="imgSave" download="zamovlennya.jpg"><button type="button" style="width:100%" tabindex="-1">Зберегти картинку</button></a><button type="button" id="imgDrop">Прибрати картинку</button></div>
+</div>
 <label class="check"><input type="checkbox" id="details"><span>Додати реквізити в повідомлення <small style="display:block">одержувач, IBAN, ІПН/ЄДРПОУ, призначення і сума — для тих, хто платить вручну</small></span></label>
 <p class="err" id="p-err" role="alert"></p>
 </section>
@@ -136,7 +141,7 @@ button:disabled{opacity:.45;cursor:default}
 <p class="who" id="status" role="status"></p>
 </section>
 </main>
-<footer style="max-width:640px;margin:auto;padding:0 16px 32px;color:var(--mute);font-size:13px">Версія <span id="ver">1.9</span> від 21.12.2026</footer>
+<footer style="max-width:640px;margin:auto;padding:0 16px 32px;color:var(--mute);font-size:13px">Версія <span id="ver">2.0</span> від 21.12.2026</footer>
 
 <script>
 {
@@ -209,7 +214,7 @@ function update(){
  const parts=[];
  if(pre)parts.push(pre);
  const its=$('items').value.trim();
- if($('showItems').checked&&its)parts.push(its);
+ if($('showItems').checked&&its&&!(window._orderImg&&$('sendImg').checked))parts.push(its);
  if($('details').checked){
   parts.push('Реквізити для оплати:\nОтримувач:\n\n'+clean(r.name)+'\n\nIBAN:\n\n'+r.iban+'\n\nІПН/ЄДРПОУ:\n\n'+r.code+'\n\nПризначення платежу:\n\n'+clean(p)+(a?'\n\nСума до оплати: '+fmtUah(a):''));
  }
@@ -222,6 +227,8 @@ function update(){
  $('vb').href='viber://forward?text='+encodeURIComponent(full);
  $('wa').href='https://wa.me/?text='+encodeURIComponent(full);
 }
+window._update=update;
+$('sendImg').addEventListener('change',update);
 
 // ---- writes to the account store, one at a time per document ----
 const q={};
@@ -312,6 +319,9 @@ async function copy(text,what){
 $('copyMsg').addEventListener('click',()=>copy($('msg').value,'Повідомлення'));
 $('copyLink').addEventListener('click',()=>copy(window._link,'Посилання'));
 $('share').addEventListener('click',async()=>{
+ const img=window._orderImg&&$('sendImg').checked?window._orderImg:null;
+ if(img&&navigator.canShare&&navigator.canShare({files:[img]})){try{await navigator.share({files:[img],text:$('msg').value});return}catch(e){if(e.name==='AbortError')return}}
+ if(img)say('Цей браузер не вміє ділитися картинкою — надсилаю лише текст. Картинку можна зберегти кнопкою «Зберегти картинку».');
  if(navigator.share){try{await navigator.share({text:$('msg').value});return}catch(e){if(e.name==='AbortError')return}}
  copy($('msg').value,'Поділитися тут недоступно. Повідомлення');
 });
@@ -394,6 +404,7 @@ async function handle(file){
   const r=await PromOrder.recognizeFile(file,st);
   const set=(id,v)=>{const e=$(id);e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}))};
   if(r.items.length)set('items',itemsText(r));
+  setImg(r.image,r.order);
   if(r.ok)set('amount',String(+r.total).replace('.',','));
   st(r.ok?'Замовлення'+(r.order?' №'+r.order:'')+': '+r.items.length+' товар(и), '+fmtN(r.total)+' грн. Перевірте суму й товари нижче.'+($('showItems').checked?'':' Щоб товари були в повідомленні, поставте галочку «Додати товари».')
         :'Суму знайти не вдалося — введіть її вручну. Перевірте також список товарів.');
@@ -401,6 +412,18 @@ async function handle(file){
  }catch(e){st('Не вдалося розпізнати файл: '+(e.message||e))}
  finally{$('promFile').disabled=false;$('promFile').value=''}
 }
+let imgUrl='';
+function setImg(blob,order){
+ if(imgUrl)URL.revokeObjectURL(imgUrl);imgUrl='';window._orderImg=null;
+ if(blob){
+  const name='zamovlennya'+(order?'_'+order:'')+'.jpg';
+  window._orderImg=new File([blob],name,{type:'image/jpeg'});
+  imgUrl=URL.createObjectURL(blob);$('imgPrev').src=imgUrl;$('imgSave').href=imgUrl;$('imgSave').download=name;
+ }
+ $('imgBox').hidden=!blob;
+ window._update&&window._update();
+}
+$('imgDrop').addEventListener('click',()=>setImg(null));
 $('promFile').addEventListener('change',e=>handle(e.target.files[0]));
 // файл, надісланий через «Поділитися» (Android)
 if(new URLSearchParams(location.search).has('shared')&&'caches' in window){
