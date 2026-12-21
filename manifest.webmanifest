@@ -1,0 +1,15 @@
+{
+  "name": "Посилання на оплату",
+  "short_name": "Оплата",
+  "description": "Генератор платіжних посилань за стандартом НБУ",
+  "lang": "uk",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#b8f5d0",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}
