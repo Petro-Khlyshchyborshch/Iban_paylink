@@ -187,10 +187,9 @@ function update(){
  if(!ok){$('msg').value=r?'':'Спочатку додайте одержувача.';$('tg').removeAttribute('href');$('open').removeAttribute('href');window._link='';return}
  const link=buildLink(r,a,p);window._link=link;
  const pre=$('prefix').value.trim();
- const head=(a?'Оплата '+fmtUah(a):'Оплата')+' — '+clean(p);
- const body=head+'\nОдержувач: '+clean(r.name)+'\nОплатити в застосунку банку: '+link;
+ const body='Оплатити в застосунку банку: '+link;
  $('msg').value=pre?pre+'\n\n'+body:body;
- $('tg').href='https://t.me/share/url?url='+encodeURIComponent(link)+'&text='+encodeURIComponent((pre?pre+'\n\n':'')+head);
+ $('tg').href='https://t.me/share/url?url='+encodeURIComponent(link)+'&text='+encodeURIComponent(pre||'Оплатити в застосунку банку:');
  $('open').href=link;
 }
 
