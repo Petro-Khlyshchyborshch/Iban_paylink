@@ -56,6 +56,9 @@ button:disabled{opacity:.45;cursor:default}
 .row a{color:inherit;text-decoration:none}
 .check{display:flex;align-items:center;gap:12px;min-height:48px;cursor:pointer}
 .check input{width:24px;height:24px;min-height:0;flex:none;accent-color:#0b0b0b}
+.filebtn{display:flex;align-items:center;justify-content:center;min-height:48px;padding:10px 16px;border-radius:10px;border:1.5px solid var(--ink);font-weight:600;cursor:pointer;text-align:center}
+.filebtn input{position:absolute;opacity:0;width:1px;height:1px;min-height:0}
+.filebtn:focus-within{outline:3px solid #2fbf71;outline-offset:2px}
 .head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 </style>
 <header><div>
@@ -96,6 +99,13 @@ button:disabled{opacity:.45;cursor:default}
 <p class="err" id="t-err" role="alert"></p>
 <div class="row"><button class="main" type="submit">Зберегти шаблон</button><button type="button" id="t-cancel">Скасувати</button></div>
 </form>
+</section>
+
+<section aria-labelledby="h-prom">
+<h2 id="h-prom">Із замовлення Prom</h2>
+<p class="who">У Prom натисніть «Поділитися» на PDF замовлення і виберіть цей застосунок — сума й товар підставляться самі. Або виберіть файл (PDF чи скріншот) вручну.</p>
+<label class="filebtn"><input type="file" id="promFile" accept="application/pdf,.pdf,image/*">Вибрати PDF або скріншот замовлення</label>
+<p class="who" id="promStatus" role="status"></p>
 </section>
 
 <section aria-labelledby="h-pay">
@@ -354,6 +364,43 @@ renderRecs();
 setWhere('Завантаження збережених даних…');
 if(!st.recs.length)openEditor(null);
 connect();
+}
+</script>
+<script src="prom.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const st=t=>{$('promStatus').textContent=t};
+function purposeFrom(r){
+ const no=r.order?' №'+r.order:'';
+ if(!r.items.length)return 'Оплата за товар згідно замовлення'+no;
+ const tail=', замовлення'+no;let items=r.items.join('; ');
+ const max=160-('Оплата за '.length+tail.length);
+ if(items.length>max)items=items.slice(0,max-1).trim()+'…';
+ return 'Оплата за '+items+tail;
+}
+async function handle(file){
+ if(!file)return;
+ $('promFile').disabled=true;
+ try{
+  const r=await PromOrder.recognizeFile(file,st);
+  const set=(id,v)=>{const e=$(id);e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}))};
+  if(r.order||r.items.length)set('purpose',purposeFrom(r));
+  if(r.ok)set('amount',String(+r.total).replace('.',','));
+  st(r.ok?'Замовлення'+(r.order?' №'+r.order:'')+': '+(+r.total).toLocaleString('uk-UA')+' грн. Перевірте суму й призначення нижче.'
+        :'Суму знайти не вдалося — введіть її вручну. Перевірте також призначення платежу.');
+  document.getElementById('h-pay').scrollIntoView({behavior:'smooth',block:'start'});
+ }catch(e){st('Не вдалося розпізнати файл: '+(e.message||e))}
+ finally{$('promFile').disabled=false;$('promFile').value=''}
+}
+$('promFile').addEventListener('change',e=>handle(e.target.files[0]));
+// файл, надісланий через «Поділитися» (Android)
+if(new URLSearchParams(location.search).has('shared')&&'caches' in window){
+ history.replaceState(null,'',location.pathname);
+ caches.open('shared').then(async c=>{const res=await c.match('shared-file');if(!res){st('Файл не отримано — виберіть його вручну.');return}
+  const b=await res.blob();await c.delete('shared-file');
+  handle(new File([b],decodeURIComponent(res.headers.get('x-name')||'order.pdf'),{type:b.type||'application/pdf'}))});
+}
 }
 </script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))</script>
