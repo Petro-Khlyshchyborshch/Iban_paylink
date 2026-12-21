@@ -141,7 +141,7 @@ button:disabled{opacity:.45;cursor:default}
 <p class="who" id="status" role="status"></p>
 </section>
 </main>
-<footer style="max-width:640px;margin:auto;padding:0 16px 32px;color:var(--mute);font-size:13px">Версія <span id="ver">2.2</span> від 21.12.2026</footer>
+<footer style="max-width:640px;margin:auto;padding:0 16px 32px;color:var(--mute);font-size:13px">Версія <span id="ver">2.3</span> від 21.12.2026</footer>
 
 <script>
 {
@@ -219,7 +219,7 @@ function update(){
   parts.push('Реквізити для оплати:\nОтримувач:\n\n'+clean(r.name)+'\n\nIBAN:\n\n'+r.iban+'\n\nІПН/ЄДРПОУ:\n\n'+r.code+'\n\nПризначення платежу:\n\n'+clean(p)+(a?'\n\nСума до оплати: '+fmtUah(a):''));
  }
  const text=parts.join('\n\n');
- const body='Оплатити в застосунку банку: '+link;
+ const body='Оплатити в застосунку банку (натисніть посилання — усі реквізити й сума заповняться у вашому банку автоматично):\n'+link;
  $('msg').value=text?text+'\n\n'+body:body;
  $('open').href=link;
  const full=$('msg').value;
