@@ -54,6 +54,8 @@ button:disabled{opacity:.45;cursor:default}
 [hidden]{display:none!important}
 .who{color:var(--mute);font-size:14px;margin:0;overflow-wrap:anywhere}
 .row a{color:inherit;text-decoration:none}
+.check{display:flex;align-items:center;gap:12px;min-height:48px;cursor:pointer}
+.check input{width:24px;height:24px;min-height:0;flex:none;accent-color:#0b0b0b}
 .head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 </style>
 <header><div>
@@ -90,7 +92,7 @@ button:disabled{opacity:.45;cursor:default}
 <button id="t-new" type="button">+ Зберегти поточні дані як шаблон</button>
 <form class="card" id="t-form" hidden novalidate>
 <label>Назва шаблону<input id="t-name" maxlength="40" autocomplete="off" placeholder="Бокс 175×95"></label>
-<p class="who">Збережеться: одержувач, сума, призначення платежу та початок повідомлення — як зараз у формі.</p>
+<p class="who">Збережеться: одержувач, сума, призначення платежу, початок повідомлення і галочка «реквізити» — як зараз у формі.</p>
 <p class="err" id="t-err" role="alert"></p>
 <div class="row"><button class="main" type="submit">Зберегти шаблон</button><button type="button" id="t-cancel">Скасувати</button></div>
 </form>
@@ -101,6 +103,7 @@ button:disabled{opacity:.45;cursor:default}
 <label>Сума, грн <small>залиште порожнім, щоб покупець ввів сам</small><input id="amount" inputmode="decimal" placeholder="200" autocomplete="off"></label>
 <label>Призначення платежу<textarea id="purpose" maxlength="280">Оплата за товар</textarea></label>
 <label>Початок повідомлення <small>ваш текст перед посиланням, необов'язково</small><textarea id="prefix" maxlength="1000" placeholder="Добрий день! Дякуємо за замовлення."></textarea></label>
+<label class="check"><input type="checkbox" id="details"><span>Додати реквізити в повідомлення <small style="display:block">одержувач, IBAN, ІПН/ЄДРПОУ, призначення і сума — для тих, хто платить вручну</small></span></label>
 <p class="err" id="p-err" role="alert"></p>
 </section>
 
@@ -125,13 +128,14 @@ button:disabled{opacity:.45;cursor:default}
 const $=id=>document.getElementById(id);
 const KEY='payLink.v1';
 // st.recs: recipients; st.tpls: templates; st.prefix: message start; st.cur: selected recipient id
-let st={recs:[],tpls:[],cur:'',prefix:''};
+let st={recs:[],tpls:[],cur:'',prefix:'',details:false};
 try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&Array.isArray(s.recs))st=Object.assign(st,s)}catch(e){}
 if(!Array.isArray(st.tpls))st.tpls=[];
 if(typeof st.prefix!=='string')st.prefix='';
+st.details=!!st.details;
 // mode: 'local' (this device only) or 'db' (viewer's private space in claude.ai)
 let mode='local',col=null,uid=null;
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(mode==='db'?{recs:[],tpls:[],cur:st.cur,prefix:''}:st))}catch(e){}};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(mode==='db'?{recs:[],tpls:[],cur:st.cur,prefix:'',details:false}:st))}catch(e){}};
 let editing=null,manage=false,activeTpl='';
 function setWhere(t){$('where').textContent=t}
 
@@ -187,9 +191,15 @@ function update(){
  if(!ok){$('msg').value=r?'':'Спочатку додайте одержувача.';$('tg').removeAttribute('href');$('open').removeAttribute('href');window._link='';return}
  const link=buildLink(r,a,p);window._link=link;
  const pre=$('prefix').value.trim();
+ const parts=[];
+ if(pre)parts.push(pre);
+ if($('details').checked){
+  parts.push('Реквізити для оплати:\nОтримувач:\n\n'+clean(r.name)+'\n\nIBAN:\n\n'+r.iban+'\n\nІПН/ЄДРПОУ:\n\n'+r.code+'\n\nПризначення платежу:\n\n'+clean(p)+(a?'\n\nСума до оплати: '+fmtUah(a):''));
+ }
+ const text=parts.join('\n\n');
  const body='Оплатити в застосунку банку: '+link;
- $('msg').value=pre?pre+'\n\n'+body:body;
- $('tg').href='https://t.me/share/url?url='+encodeURIComponent(link)+'&text='+encodeURIComponent(pre||'Оплатити в застосунку банку:');
+ $('msg').value=text?text+'\n\n'+body:body;
+ $('tg').href='https://t.me/share/url?url='+encodeURIComponent(link)+'&text='+encodeURIComponent(text?text+'\n\nОплатити в застосунку банку:':'Оплатити в застосунку банку:');
  $('open').href=link;
 }
 
@@ -197,14 +207,15 @@ function update(){
 const q={};
 function put(id,data){if(mode!=='db')return;q[id]=(q[id]||Promise.resolve()).then(()=>data?col.doc(id).set(data):col.doc(id).delete()).catch(dbFail)}
 const recDoc=r=>({name:r.name,iban:r.iban,code:r.code});
-const tplDoc=t=>({kind:'tpl',title:t.title,recId:t.recId||'',amount:t.amount||'',purpose:t.purpose||'',prefix:t.prefix||'',ts:t.ts||0});
+const tplDoc=t=>({kind:'tpl',title:t.title,recId:t.recId||'',amount:t.amount||'',purpose:t.purpose||'',prefix:t.prefix||'',details:!!t.details,ts:t.ts||0});
 
 // ---- events ----
 $('rec').addEventListener('change',e=>{st.cur=e.target.value;activeTpl='';save();renderRecs()});
 $('amount').addEventListener('input',()=>{activeTpl='';renderTpls();update()});
 $('purpose').addEventListener('input',()=>{activeTpl='';renderTpls();update()});
 let preT;
-$('prefix').addEventListener('input',()=>{activeTpl='';renderTpls();update();st.prefix=$('prefix').value;save();clearTimeout(preT);preT=setTimeout(()=>put('settings',{prefix:st.prefix}),800)});
+$('details').addEventListener('change',()=>{activeTpl='';st.details=$('details').checked;save();renderTpls();update();put('settings',{prefix:st.prefix,details:st.details})});
+$('prefix').addEventListener('input',()=>{activeTpl='';renderTpls();update();st.prefix=$('prefix').value;save();clearTimeout(preT);preT=setTimeout(()=>put('settings',{prefix:st.prefix,details:st.details}),800)});
 
 function openEditor(r){editing=r?r.id:null;$('editor').hidden=false;$('e-name').value=r?r.name:'';$('e-acc').value=r?r.iban:'';$('e-code').value=r?r.code:'';$('e-err').textContent='';$('e-name').focus()}
 $('add').addEventListener('click',()=>openEditor(null));
@@ -238,8 +249,9 @@ function applyTpl(t){
  $('amount').value=t.amount?String(+t.amount).replace('.',','):'';
  $('purpose').value=t.purpose||'';
  $('prefix').value=t.prefix||'';st.prefix=$('prefix').value;
+ $('details').checked=!!t.details;st.details=!!t.details;
  activeTpl=t.id;save();renderRecs();
- clearTimeout(preT);put('settings',{prefix:st.prefix});
+ clearTimeout(preT);put('settings',{prefix:st.prefix,details:st.details});
  say('Шаблон «'+t.title+'» застосовано.');
 }
 let undo=null;
@@ -259,7 +271,7 @@ $('t-form').addEventListener('submit',e=>{
  if(!title){$('t-err').textContent='Вкажіть назву шаблону.';return}
  if(!r||a===null){$('t-err').textContent='Спершу виправте дані платежу.';return}
  const ex=st.tpls.find(x=>x.title.toLowerCase()===title.toLowerCase());
- const t=Object.assign(ex||{id:'t'+Date.now(),ts:Date.now()},{title,recId:r.id,amount:a,purpose:$('purpose').value.trim(),prefix:$('prefix').value.trim()});
+ const t=Object.assign(ex||{id:'t'+Date.now(),ts:Date.now()},{title,recId:r.id,amount:a,purpose:$('purpose').value.trim(),prefix:$('prefix').value.trim(),details:$('details').checked});
  if(!ex)st.tpls.push(t);
  activeTpl=t.id;save();$('t-form').hidden=true;renderTpls();put(t.id,tplDoc(t));
  say(ex?'Шаблон «'+title+'» оновлено.':'Шаблон «'+title+'» збережено.');
@@ -289,15 +301,15 @@ function dbFail(e){
  setWhere('Не вдалося зберегти в обліковому записі — дані збережено лише на цьому пристрої.');
 }
 function fromDocs(docs){
- const recs=[],tpls=[];let prefix=null;
+ const recs=[],tpls=[];let prefix=null,details=null;
  for(const d of docs){
   const x=d.data()||{};
-  if(d.id==='settings'){prefix=String(x.prefix||'');continue}
-  if(x.kind==='tpl')tpls.push({id:d.id,title:String(x.title||''),recId:String(x.recId||''),amount:String(x.amount||''),purpose:String(x.purpose||''),prefix:String(x.prefix||''),ts:+x.ts||0});
+  if(d.id==='settings'){prefix=String(x.prefix||'');details=!!x.details;continue}
+  if(x.kind==='tpl')tpls.push({id:d.id,title:String(x.title||''),recId:String(x.recId||''),amount:String(x.amount||''),purpose:String(x.purpose||''),prefix:String(x.prefix||''),details:!!x.details,ts:+x.ts||0});
   else if(x.iban)recs.push({id:d.id,name:String(x.name||''),iban:String(x.iban||''),code:String(x.code||'')});
  }
  tpls.sort((a,b)=>a.ts-b.ts);
- return{recs,tpls,prefix};
+ return{recs,tpls,prefix,details};
 }
 async function connect(){
  try{
@@ -319,12 +331,13 @@ async function connect(){
     const tpls=st.tpls.filter(l=>!remote.tpls.some(r=>r.id===l.id||r.title===l.title));
     for(const r of recs){put(r.id,recDoc(r));remote.recs.push(r)}
     for(const t of tpls){put(t.id,tplDoc(t));remote.tpls.push(t)}
-    if(remote.prefix===null&&st.prefix){put('settings',{prefix:st.prefix});remote.prefix=st.prefix}
+    if(remote.prefix===null&&st.prefix){put('settings',{prefix:st.prefix,details:st.details});remote.prefix=st.prefix}
     save();
    }
    if(mode!=='db')return;
    st.recs=remote.recs;st.tpls=remote.tpls;
    if(remote.prefix!==null&&document.activeElement!==$('prefix')&&remote.prefix!==$('prefix').value){$('prefix').value=remote.prefix;st.prefix=remote.prefix}
+   if(remote.details!==null){$('details').checked=remote.details;st.details=remote.details}
    if(!st.recs.some(r=>r.id===st.cur))st.cur=st.recs[0]?.id||'';
    setWhere('Дані збережено у вашому обліковому записі claude.ai — їх бачите лише ви, з будь-якого пристрою.');
    const blank=editing===null&&!$('e-name').value&&!$('e-acc').value&&!$('e-code').value;
@@ -336,6 +349,7 @@ async function connect(){
 }
 
 $('prefix').value=st.prefix;
+$('details').checked=st.details;
 renderRecs();
 setWhere('Завантаження збережених даних…');
 if(!st.recs.length)openEditor(null);
