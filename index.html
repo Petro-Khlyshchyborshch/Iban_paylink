@@ -128,13 +128,15 @@ button:disabled{opacity:.45;cursor:default}
 <button id="copyLink" type="button">Копіювати лише посилання</button>
 </div>
 <div class="row">
+<a id="vb" rel="noopener"><button type="button" style="width:100%" tabindex="-1">Надіслати у Viber</button></a>
+<a id="wa" target="_blank" rel="noopener"><button type="button" style="width:100%" tabindex="-1">Надіслати у WhatsApp</button></a>
 <a id="tg" target="_blank" rel="noopener"><button type="button" style="width:100%" tabindex="-1">Надіслати в Telegram</button></a>
 <a id="open" target="_blank" rel="noopener"><button type="button" style="width:100%" tabindex="-1">Перевірити посилання</button></a>
 </div>
 <p class="who" id="status" role="status"></p>
 </section>
 </main>
-<footer style="max-width:640px;margin:auto;padding:0 16px 32px;color:var(--mute);font-size:13px">Версія <span id="ver">1.8</span> від 21.12.2026</footer>
+<footer style="max-width:640px;margin:auto;padding:0 16px 32px;color:var(--mute);font-size:13px">Версія <span id="ver">1.9</span> від 21.12.2026</footer>
 
 <script>
 {
@@ -201,7 +203,7 @@ function update(){
  $('t-new').disabled=!r||!!e;
  const ok=r&&!e;
  for(const id of['share','copyMsg','copyLink'])$(id).disabled=!ok;
- if(!ok){$('msg').value=r?'':'Спочатку додайте одержувача.';$('tg').removeAttribute('href');$('open').removeAttribute('href');window._link='';return}
+ if(!ok){$('msg').value=r?'':'Спочатку додайте одержувача.';$('tg').removeAttribute('href');$('vb').removeAttribute('href');$('wa').removeAttribute('href');$('open').removeAttribute('href');window._link='';return}
  const link=buildLink(r,a,p);window._link=link;
  const pre=$('prefix').value.trim();
  const parts=[];
@@ -216,6 +218,9 @@ function update(){
  $('msg').value=text?text+'\n\n'+body:body;
  $('tg').href='https://t.me/share/url?url='+encodeURIComponent(link)+'&text='+encodeURIComponent(text?text+'\n\nОплатити в застосунку банку:':'Оплатити в застосунку банку:');
  $('open').href=link;
+ const full=$('msg').value;
+ $('vb').href='viber://forward?text='+encodeURIComponent(full);
+ $('wa').href='https://wa.me/?text='+encodeURIComponent(full);
 }
 
 // ---- writes to the account store, one at a time per document ----
