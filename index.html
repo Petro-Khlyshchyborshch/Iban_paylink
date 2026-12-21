@@ -141,7 +141,7 @@ button:disabled{opacity:.45;cursor:default}
 <p class="who" id="status" role="status"></p>
 </section>
 </main>
-<footer style="max-width:640px;margin:auto;padding:0 16px 32px;color:var(--mute);font-size:13px">Версія <span id="ver">2.3</span> від 21.12.2026</footer>
+<footer style="max-width:640px;margin:auto;padding:0 16px 32px;color:var(--mute);font-size:13px">Версія <span id="ver">2.4</span> від 21.12.2026</footer>
 
 <script>
 {
@@ -159,6 +159,10 @@ const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(mode==='db'?{recs:[]
 let editing=null,manage=false,activeTpl='';
 function setWhere(t){$('where').textContent=t}
 
+// рядок перед посиланням; жирним його роблять месенджери: *так* (WhatsApp, Viber) або **так** (Telegram)
+const PAYL='Оплатити в застосунку банку (натисніть посилання — усі реквізити й сума заповняться у вашому банку автоматично):';
+const bold=(t,st)=>t.replace(PAYL,st==='tg'?'**'+PAYL+'**':'*'+PAYL+'*');
+window._bold=bold;
 // Windows-1251
 const CP={0x401:0xA8,0x451:0xB8,0x404:0xAA,0x454:0xBA,0x406:0xB2,0x456:0xB3,0x407:0xAF,0x457:0xBF,0x490:0xA5,0x491:0xB4,0x2116:0xB9,0x2019:0x92,0x2018:0x91,0x2BC:0x92,0xAB:0xAB,0xBB:0xBB,0x2013:0x96,0x2014:0x97,0x201C:0x93,0x201D:0x94,0xA0:0x20,0xD7:0x78};
 function cp1251(s){const out=[];for(const ch of s){const c=ch.codePointAt(0);if(c<128)out.push(c);else if(c>=0x410&&c<=0x44F)out.push(c-0x350);else out.push(CP[c]??0x3F)}return out}
@@ -219,14 +223,14 @@ function update(){
   parts.push('Реквізити для оплати:\nОтримувач:\n\n'+clean(r.name)+'\n\nIBAN:\n\n'+r.iban+'\n\nІПН/ЄДРПОУ:\n\n'+r.code+'\n\nПризначення платежу:\n\n'+clean(p)+(a?'\n\nСума до оплати: '+fmtUah(a):''));
  }
  const text=parts.join('\n\n');
- const body='Оплатити в застосунку банку (натисніть посилання — усі реквізити й сума заповняться у вашому банку автоматично):\n'+link;
+ const body=PAYL+'\n'+link;
  $('msg').value=text?text+'\n\n'+body:body;
  $('open').href=link;
  const full=$('msg').value;
  // Telegram ставить url першим, а text — після нього; тому все повідомлення передаємо як url, щоб зберегти порядок
- $('tg').href='https://t.me/share/url?url='+encodeURIComponent(full);
+ $('tg').href='https://t.me/share/url?url='+encodeURIComponent(bold(full,'tg'));
  $('vb').disabled=false;
- $('wa').href='https://wa.me/?text='+encodeURIComponent(full);
+ $('wa').href='https://wa.me/?text='+encodeURIComponent(bold(full,'wa'));
 }
 window._update=update;
 $('sendImg').addEventListener('change',update);
@@ -321,15 +325,15 @@ $('copyMsg').addEventListener('click',()=>copy($('msg').value,'Повідомл�
 $('copyLink').addEventListener('click',()=>copy(window._link,'Посилання'));
 async function shareAll(){
  const img=window._orderImg&&$('sendImg').checked?window._orderImg:null;
- if(img&&navigator.canShare&&navigator.canShare({files:[img]})){try{await navigator.share({files:[img],text:$('msg').value});return}catch(e){if(e.name==='AbortError')return}}
+ if(img&&navigator.canShare&&navigator.canShare({files:[img]})){try{await navigator.share({files:[img],text:bold($('msg').value,'wa')});return}catch(e){if(e.name==='AbortError')return}}
  if(img)say('Цей браузер не вміє ділитися картинкою — надсилаю лише текст. Картинку можна зберегти кнопкою «Зберегти картинку».');
- if(navigator.share){try{await navigator.share({text:$('msg').value});return}catch(e){if(e.name==='AbortError')return}}
+ if(navigator.share){try{await navigator.share({text:bold($('msg').value,'wa')});return}catch(e){if(e.name==='AbortError')return}}
  copy($('msg').value,'Поділитися тут недоступно. Повідомлення');
 }
 $('share').addEventListener('click',shareAll);
 // Viber обрізає текст із посилання viber://forward (~200 символів), тому — через системне меню
 $('vb').addEventListener('click',async()=>{
- try{await navigator.clipboard.writeText($('msg').value)}catch(e){}
+ try{await navigator.clipboard.writeText(bold($('msg').value,'wa'))}catch(e){}
  say('У меню виберіть Viber. Текст також скопійовано — якщо що, просто вставте його.');
  await shareAll();
 });
