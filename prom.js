@@ -21,15 +21,54 @@
   }
 
   function linesFromData(data) {
-    const out = [];
+    const raw = [];
     for (const bl of data.blocks || [])
       for (const p of bl.paragraphs || [])
-        for (const l of p.lines || [])
-          out.push({ w: (l.words || []).map(w => ({ t: fixWord(w), x0: w.bbox ? w.bbox.x0 : 0 })) });
-    for (const l of out) l.t = l.w.map(w => w.t).join(' ').replace(/\s+/g, ' ').trim();
+        for (const l of p.lines || []) {
+          const w = (l.words || []).map(w => ({ t: fixWord(w), x0: w.bbox ? w.bbox.x0 : 0 }));
+          const b = l.bbox || { y0: 0, y1: 0 };
+          if (w.length) raw.push({ w, y0: b.y0, y1: b.y1 });
+        }
+    // упорядковуємо за висотою на сторінці і зливаємо фрагменти одного рядка (ліва й права колонки)
+    raw.sort((a, b) => (a.y0 + a.y1) - (b.y0 + b.y1));
+    const out = [];
+    for (const l of raw) {
+      const prev = out[out.length - 1], c = (l.y0 + l.y1) / 2;
+      const xr = w => [Math.min(...w.map(x => x.x0)), Math.max(...w.map(x => x.x0))];
+      const [a0, a1] = prev ? xr(prev.w) : [0, 0], [b0, b1] = xr(l.w);
+      const sideBySide = prev && (b0 > a1 || a0 > b1);
+      if (prev && sideBySide && c > prev.y0 && c < prev.y1 && (prev.y0 + prev.y1) / 2 > l.y0 && (prev.y0 + prev.y1) / 2 < l.y1) {
+        prev.w = prev.w.concat(l.w); prev.y0 = Math.min(prev.y0, l.y0); prev.y1 = Math.max(prev.y1, l.y1);
+      } else out.push({ w: l.w.slice(), y0: l.y0, y1: l.y1 });
+    }
+    for (const l of out) { l.w.sort((a, b) => a.x0 - b.x0); l.t = l.w.map(w => w.t).join(' ').replace(/\s+/g, ' ').trim(); }
     return out.filter(l => l.t);
   }
 
+  // Ціна за шт. і сума рядка: шукаємо пару чисел, де ціна × кількість = сума
+  // (₴ іноді читається як зайва "2" або окрема "2"/"г"/"е", тисячі можуть бути через пробіл)
+  function priceFrom(rest, qty) {
+    const tk = (rest.match(/\d+/g) || []);
+    const cand = [];
+    for (let i = 0; i < tk.length; i++) {
+      let v = '';
+      for (let j = i; j < tk.length; j++) {
+        if (j > i && tk[j].length !== 3) break;
+        v += tk[j];
+        cand.push({ i, j, v: +v });
+        if (/2$/.test(v) && v.length > 1) cand.push({ i, j, v: +v.slice(0, -1) });
+      }
+    }
+    let best = null;
+    for (const a of cand) for (const b of cand)
+      if (b.i > a.j && a.v > 0 && Math.abs(a.v * qty - b.v) < 0.01 && (!best || b.v > best.s)) best = { p: a.v, s: b.v };
+    if (best) return best.p;
+    return tk.length ? +tk[0] : NaN;
+  }
+
+  // латинські двійники -> кирилиця (лише для пошуку ключових слів; довжина рядка не змінюється)
+  const LAT = { a: 'а', b: 'в', c: 'с', e: 'е', h: 'н', i: 'і', k: 'к', m: 'м', o: 'о', p: 'р', t: 'т', u: 'и', w: 'ш', x: 'х', y: 'у', r: 'г' };
+  const K = l => l.toLowerCase().replace(/[a-z]/g, c => LAT[c] || c);
   const num = s => +String(s).replace(/\s/g, '').replace(',', '.');
 
   // Розбір тексту замовлення Prom
@@ -39,38 +78,34 @@
     const r = { order: '', items: [], total: '' };
     const txt = lines.join('\n');
     // номер замовлення: перше число з 6+ цифр після "Замовлення"
-    const iz = lines.findIndex(l => /замовлення\s*:/i.test(l) && !/інформац/i.test(l));
+    const iz = lines.findIndex(l => /замовлення\s*:/.test(K(l)) && !/інформац/.test(K(l)));
     for (let i = Math.max(0, iz); i < Math.min(lines.length, iz + 3); i++) {
       const m = lines[i].match(/(\d{6,12})/);
       if (m) { r.order = m[1]; break; }
     }
     // товари: від "Товари в замовленні" до "Артикул"/"шт." — назва кожного товару
-    const it = lines.findIndex(l => /товари\s+в\s+замовлен/i.test(l));
+    const it = lines.findIndex(l => /товари\s+в\s+замовлен/.test(K(l)));
     if (it >= 0) {
       // ліва межа колонки з назвою: там, де починається "Артикул" (зліва — номер і фото товару)
-      const ar = rows.findIndex((l, i) => i > it && /артикул/i.test(l.t));
-      const left = ar >= 0 && rows[ar].w ? (rows[ar].w.find(w => /артикул/i.test(w.t)) || rows[ar].w[0]).x0 - 20 : null;
-      const QTY = /шт\.?\s*[хx×*]|\d\s*шт\b|(^|\s)шт\.?(\s|$)/i;
+      const ar = rows.findIndex((l, i) => i > it && /ртикул/.test(K(l.t)));
+      const left = ar >= 0 && rows[ar].w ? (rows[ar].w.find(w => /ртикул/.test(K(w.t))) || rows[ar].w[0]).x0 - 20 : null;
+      const QTY = /\d[\s,.]*ш[тг]|ш[тг]\.?\s*[хx×*]/;
       const QTYV = /(\d+)\s*шт\.?\s*[хx×*]?\s*(\d[\d\s]*(?:[.,]\d{1,2})?)\s*₴?(?:\s+(\d[\d\s]*(?:[.,]\d{1,2})?)\s*₴?)?/i;
       let name = [];
       const items = [];
       const flush = () => { const n = name.join(' ').replace(/\s+/g, ' ').trim(); if (n.length > 2) items.push({ name: n, qty: '', price: '' }); name = []; };
       for (let i = it + 1; i < lines.length; i++) {
-        const orig = lines[i];
-        if (/^\d+\s+товар|^всього/i.test(orig)) break;
-        if (/артикул/i.test(orig)) { flush(); continue; }
-        if (QTY.test(orig) || /₴/.test(orig)) {
+        const orig = lines[i], ko = K(orig);
+        if (/^\d+\s+товар|^\S*сього|^доставка/.test(ko)) break;
+        if (/ртикул/.test(ko)) { flush(); continue; }
+        if (QTY.test(ko) || /₴/.test(orig)) {
           flush();
           const last = items[items.length - 1];
-          const q = orig.match(/(\d+)\s*шт/i);
+          const q = ko.match(/(\d+)[\s,.]*ш[тг]/);
           if (q && last && !last.qty) {
             const qty = +q[1];
-            const rest = orig.slice(orig.search(/шт/i) + 2);
-            const ns = (rest.match(/\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?/g) || []).map(num).filter(n => n > 0);
-            let price = ns[0], sum = ns.length > 1 ? ns[ns.length - 1] : NaN;
-            // ціну за шт. звіряємо з сумою рядка (₴ іноді читається як зайва цифра "2")
-            if (sum && price && Math.abs(price * qty - sum) > 0.01) price = sum / qty;
-            if (price) { last.qty = String(qty); last.price = String(Math.round(price * 100) / 100); }
+            const price = priceFrom(orig.slice(ko.search(/ш[тг]/) + 2), qty);
+            if (price > 0) { last.qty = String(qty); last.price = String(Math.round(price * 100) / 100); }
           }
           continue;
         }
@@ -83,10 +118,27 @@
       flush();
       r.items = items;
     }
-    // сума: рядок "Всього"
-    const tl = lines.find(l => /^всього/i.test(l));
-    const m = tl && tl.match(/(\d[\d\s]*(?:[.,]\d{1,2})?)\s*₴?\s*$/);
-    if (m) r.total = String(num(m[1]));
+    // сума: рядок "Всього"; жирні цифри OCR часом читає як літери (з=3, в=8, о=0, б=6)
+    const amt = l => {
+      const t = l.replace(/^\S+/, '').replace(/[зЗ]/g, '3').replace(/[вВ]/g, '8').replace(/[оОoO]/g, '0').replace(/[бБ]/g, '6').replace(/[lІі|]/g, '1');
+      const m = t.match(/(\d[\d\s]*\d|\d)\s*(?:[₴еєгЕ2]|грн)?\s*$/);
+      if (!m) return 0;
+      let d = m[1].replace(/\s/g, '');
+      if (!/₴|грн/.test(t) && /2$/.test(d) && d.length > 1 && /[еєгЕ]?$/.test(t)) { /* ₴ міг стати "2" */ }
+      return +d;
+    };
+    const itemsSum = r.items.reduce((a, i) => a + (i.qty ? +i.qty * +i.price : 0), 0);
+    const goodsLine = lines.find(l => /^\d+\s+товар/.test(K(l)));
+    const totalLine = lines.find(l => /^\S*сього/.test(K(l)));
+    const delivLine = lines.find(l => /^доставка/.test(K(l)));
+    const goods = goodsLine ? amt(goodsLine) : 0, deliv = delivLine ? amt(delivLine) : 0;
+    const known = [itemsSum, goods, itemsSum + deliv, goods + deliv].filter(v => v > 0);
+    const eq = v => known.some(k => Math.abs(k - v) < 0.01);
+    let total = totalLine ? amt(totalLine) : 0;
+    // "Всього" головне; якщо воно не сходиться ні з чим — пробуємо прибрати зайву "2" від ₴
+    if (total && !eq(total) && /2$/.test(String(total)) && eq(+String(total).slice(0, -1))) total = +String(total).slice(0, -1);
+    if (!total) total = goods || itemsSum || 0;
+    if (total) r.total = String(total);
     r.ok = !!(r.total && +r.total > 0);
     r.text = txt;
     return r;
@@ -141,7 +193,7 @@
     await load(TESS);
     if (!worker) {
       onStep && onStep('Завантажую розпізнавання (перший раз — кілька МБ)…');
-      worker = await root.Tesseract.createWorker('ukr', 1, {
+      worker = await root.Tesseract.createWorker(['ukr', 'eng'], 1, {
         logger: m => { if (m.status === 'recognizing text' && onStep) onStep('Розпізнаю текст… ' + Math.round(m.progress * 100) + '%'); }
       });
       await worker.setParameters({ tessedit_pageseg_mode: '4' });
