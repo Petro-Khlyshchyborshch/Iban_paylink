@@ -11,7 +11,7 @@
   function fixWord(w) {
     const s = w.symbols || [];
     const t = s.map(x => x.text).join('') || w.text;
-    if (s.length >= 3 && /^[хx×*]?\d+$/i.test(t)) {
+    if (s.length >= 3 && /\d{3}$/.test(t)) {
       const a = s[s.length - 3].bbox, b = s[s.length - 2].bbox, c = s[s.length - 1].bbox;
       const h = Math.max(1, c.y1 - c.y0);
       const gapLast = c.x0 - b.x1, gapPrev = b.x0 - a.x1;
@@ -51,19 +51,37 @@
       const ar = rows.findIndex((l, i) => i > it && /артикул/i.test(l.t));
       const left = ar >= 0 && rows[ar].w ? (rows[ar].w.find(w => /артикул/i.test(w.t)) || rows[ar].w[0]).x0 - 20 : null;
       const QTY = /шт\.?\s*[хx×*]|\d\s*шт\b|(^|\s)шт\.?(\s|$)/i;
+      const QTYV = /(\d+)\s*шт\.?\s*[хx×*]?\s*(\d[\d\s]*(?:[.,]\d{1,2})?)\s*₴?(?:\s+(\d[\d\s]*(?:[.,]\d{1,2})?)\s*₴?)?/i;
       let name = [];
+      const items = [];
+      const flush = () => { const n = name.join(' ').replace(/\s+/g, ' ').trim(); if (n.length > 2) items.push({ name: n, qty: '', price: '' }); name = []; };
       for (let i = it + 1; i < lines.length; i++) {
         const orig = lines[i];
         if (/^\d+\s+товар|^всього/i.test(orig)) break;
-        if (/артикул/i.test(orig) || QTY.test(orig) || /₴/.test(orig)) { if (name.length) r.items.push(name.join(' ')); name = []; continue; }
+        if (/артикул/i.test(orig)) { flush(); continue; }
+        if (QTY.test(orig) || /₴/.test(orig)) {
+          flush();
+          const last = items[items.length - 1];
+          const q = orig.match(/(\d+)\s*шт/i);
+          if (q && last && !last.qty) {
+            const qty = +q[1];
+            const rest = orig.slice(orig.search(/шт/i) + 2);
+            const ns = (rest.match(/\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?/g) || []).map(num).filter(n => n > 0);
+            let price = ns[0], sum = ns.length > 1 ? ns[ns.length - 1] : NaN;
+            // ціну за шт. звіряємо з сумою рядка (₴ іноді читається як зайва цифра "2")
+            if (sum && price && Math.abs(price * qty - sum) > 0.01) price = sum / qty;
+            if (price) { last.qty = String(qty); last.price = String(Math.round(price * 100) / 100); }
+          }
+          continue;
+        }
         let l = orig;
         if (left !== null && rows[i].w) l = rows[i].w.filter(w => w.x0 >= left).map(w => w.t).join(' ').trim();
         else if (!name.length) l = l.replace(/^\d{1,2}\s+/, '');
         if (!/[A-Za-zА-яІіЇїЄєҐґ]{2}/.test(l)) continue;
         name.push(l);
       }
-      if (name.length) r.items.push(name.join(' '));
-      r.items = r.items.map(s => s.replace(/\s+/g, ' ').trim()).filter(s => s.length > 2);
+      flush();
+      r.items = items;
     }
     // сума: рядок "Всього"
     const tl = lines.find(l => /^всього/i.test(l));

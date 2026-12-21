@@ -103,7 +103,7 @@ button:disabled{opacity:.45;cursor:default}
 
 <section aria-labelledby="h-prom">
 <h2 id="h-prom">Із замовлення Prom</h2>
-<p class="who">У Prom натисніть «Поділитися» на PDF замовлення і виберіть цей застосунок — сума й товар підставляться самі. Або виберіть файл (PDF чи скріншот) вручну.</p>
+<p class="who">У Prom натисніть «Поділитися» на PDF замовлення і виберіть цей застосунок — сума й товари підставляться самі. Або виберіть файл (PDF чи скріншот) вручну.</p>
 <label class="filebtn"><input type="file" id="promFile" accept="application/pdf,.pdf,image/*">Вибрати PDF або скріншот замовлення</label>
 <p class="who" id="promStatus" role="status"></p>
 </section>
@@ -113,6 +113,8 @@ button:disabled{opacity:.45;cursor:default}
 <label>Сума, грн <small>залиште порожнім, щоб покупець ввів сам</small><input id="amount" inputmode="decimal" placeholder="200" autocomplete="off"></label>
 <label>Призначення платежу<textarea id="purpose" maxlength="280">Оплата за товар</textarea></label>
 <label>Початок повідомлення <small>ваш текст перед посиланням, необов'язково</small><textarea id="prefix" maxlength="1000" placeholder="Добрий день! Дякуємо за замовлення."></textarea></label>
+<label>Товари <small>заповнюється із замовлення Prom, можна редагувати</small><textarea id="items" maxlength="2000" placeholder="Назва товару — 1 шт. × 250 грн"></textarea></label>
+<label class="check"><input type="checkbox" id="showItems"><span>Додати товари в повідомлення</span></label>
 <label class="check"><input type="checkbox" id="details"><span>Додати реквізити в повідомлення <small style="display:block">одержувач, IBAN, ІПН/ЄДРПОУ, призначення і сума — для тих, хто платить вручну</small></span></label>
 <p class="err" id="p-err" role="alert"></p>
 </section>
@@ -138,14 +140,14 @@ button:disabled{opacity:.45;cursor:default}
 const $=id=>document.getElementById(id);
 const KEY='payLink.v1';
 // st.recs: recipients; st.tpls: templates; st.prefix: message start; st.cur: selected recipient id
-let st={recs:[],tpls:[],cur:'',prefix:'',details:false};
+let st={recs:[],tpls:[],cur:'',prefix:'',details:false,showItems:false};
 try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&Array.isArray(s.recs))st=Object.assign(st,s)}catch(e){}
 if(!Array.isArray(st.tpls))st.tpls=[];
 if(typeof st.prefix!=='string')st.prefix='';
-st.details=!!st.details;
+st.details=!!st.details;st.showItems=!!st.showItems;
 // mode: 'local' (this device only) or 'db' (viewer's private space in claude.ai)
 let mode='local',col=null,uid=null;
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(mode==='db'?{recs:[],tpls:[],cur:st.cur,prefix:'',details:false}:st))}catch(e){}};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(mode==='db'?{recs:[],tpls:[],cur:st.cur,prefix:'',details:false,showItems:st.showItems}:st))}catch(e){}};
 let editing=null,manage=false,activeTpl='';
 function setWhere(t){$('where').textContent=t}
 
@@ -203,6 +205,8 @@ function update(){
  const pre=$('prefix').value.trim();
  const parts=[];
  if(pre)parts.push(pre);
+ const its=$('items').value.trim();
+ if($('showItems').checked&&its)parts.push(its);
  if($('details').checked){
   parts.push('Реквізити для оплати:\nОтримувач:\n\n'+clean(r.name)+'\n\nIBAN:\n\n'+r.iban+'\n\nІПН/ЄДРПОУ:\n\n'+r.code+'\n\nПризначення платежу:\n\n'+clean(p)+(a?'\n\nСума до оплати: '+fmtUah(a):''));
  }
@@ -224,8 +228,10 @@ $('rec').addEventListener('change',e=>{st.cur=e.target.value;activeTpl='';save()
 $('amount').addEventListener('input',()=>{activeTpl='';renderTpls();update()});
 $('purpose').addEventListener('input',()=>{activeTpl='';renderTpls();update()});
 let preT;
-$('details').addEventListener('change',()=>{activeTpl='';st.details=$('details').checked;save();renderTpls();update();put('settings',{prefix:st.prefix,details:st.details})});
-$('prefix').addEventListener('input',()=>{activeTpl='';renderTpls();update();st.prefix=$('prefix').value;save();clearTimeout(preT);preT=setTimeout(()=>put('settings',{prefix:st.prefix,details:st.details}),800)});
+$('items').addEventListener('input',update);
+$('showItems').addEventListener('change',()=>{st.showItems=$('showItems').checked;save();update();put('settings',{prefix:st.prefix,details:st.details,showItems:st.showItems})});
+$('details').addEventListener('change',()=>{activeTpl='';st.details=$('details').checked;save();renderTpls();update();put('settings',{prefix:st.prefix,details:st.details,showItems:st.showItems})});
+$('prefix').addEventListener('input',()=>{activeTpl='';renderTpls();update();st.prefix=$('prefix').value;save();clearTimeout(preT);preT=setTimeout(()=>put('settings',{prefix:st.prefix,details:st.details,showItems:st.showItems}),800)});
 
 function openEditor(r){editing=r?r.id:null;$('editor').hidden=false;$('e-name').value=r?r.name:'';$('e-acc').value=r?r.iban:'';$('e-code').value=r?r.code:'';$('e-err').textContent='';$('e-name').focus()}
 $('add').addEventListener('click',()=>openEditor(null));
@@ -261,7 +267,7 @@ function applyTpl(t){
  $('prefix').value=t.prefix||'';st.prefix=$('prefix').value;
  $('details').checked=!!t.details;st.details=!!t.details;
  activeTpl=t.id;save();renderRecs();
- clearTimeout(preT);put('settings',{prefix:st.prefix,details:st.details});
+ clearTimeout(preT);put('settings',{prefix:st.prefix,details:st.details,showItems:st.showItems});
  say('Шаблон «'+t.title+'» застосовано.');
 }
 let undo=null;
@@ -311,15 +317,15 @@ function dbFail(e){
  setWhere('Не вдалося зберегти в обліковому записі — дані збережено лише на цьому пристрої.');
 }
 function fromDocs(docs){
- const recs=[],tpls=[];let prefix=null,details=null;
+ const recs=[],tpls=[];let prefix=null,details=null,showItems=null;
  for(const d of docs){
   const x=d.data()||{};
-  if(d.id==='settings'){prefix=String(x.prefix||'');details=!!x.details;continue}
+  if(d.id==='settings'){prefix=String(x.prefix||'');details=!!x.details;showItems=!!x.showItems;continue}
   if(x.kind==='tpl')tpls.push({id:d.id,title:String(x.title||''),recId:String(x.recId||''),amount:String(x.amount||''),purpose:String(x.purpose||''),prefix:String(x.prefix||''),details:!!x.details,ts:+x.ts||0});
   else if(x.iban)recs.push({id:d.id,name:String(x.name||''),iban:String(x.iban||''),code:String(x.code||'')});
  }
  tpls.sort((a,b)=>a.ts-b.ts);
- return{recs,tpls,prefix,details};
+ return{recs,tpls,prefix,details,showItems};
 }
 async function connect(){
  try{
@@ -341,13 +347,14 @@ async function connect(){
     const tpls=st.tpls.filter(l=>!remote.tpls.some(r=>r.id===l.id||r.title===l.title));
     for(const r of recs){put(r.id,recDoc(r));remote.recs.push(r)}
     for(const t of tpls){put(t.id,tplDoc(t));remote.tpls.push(t)}
-    if(remote.prefix===null&&st.prefix){put('settings',{prefix:st.prefix,details:st.details});remote.prefix=st.prefix}
+    if(remote.prefix===null&&st.prefix){put('settings',{prefix:st.prefix,details:st.details,showItems:st.showItems});remote.prefix=st.prefix}
     save();
    }
    if(mode!=='db')return;
    st.recs=remote.recs;st.tpls=remote.tpls;
    if(remote.prefix!==null&&document.activeElement!==$('prefix')&&remote.prefix!==$('prefix').value){$('prefix').value=remote.prefix;st.prefix=remote.prefix}
    if(remote.details!==null){$('details').checked=remote.details;st.details=remote.details}
+   if(remote.showItems!==null){$('showItems').checked=remote.showItems;st.showItems=remote.showItems}
    if(!st.recs.some(r=>r.id===st.cur))st.cur=st.recs[0]?.id||'';
    setWhere('Дані збережено у вашому обліковому записі claude.ai — їх бачите лише ви, з будь-якого пристрою.');
    const blank=editing===null&&!$('e-name').value&&!$('e-acc').value&&!$('e-code').value;
@@ -360,6 +367,7 @@ async function connect(){
 
 $('prefix').value=st.prefix;
 $('details').checked=st.details;
+$('showItems').checked=st.showItems;
 renderRecs();
 setWhere('Завантаження збережених даних…');
 if(!st.recs.length)openEditor(null);
@@ -371,24 +379,18 @@ connect();
 {
 const $=id=>document.getElementById(id);
 const st=t=>{$('promStatus').textContent=t};
-function purposeFrom(r){
- const no=r.order?' №'+r.order:'';
- if(!r.items.length)return 'Оплата за товар згідно замовлення'+no;
- const tail=', замовлення'+no;let items=r.items.join('; ');
- const max=160-('Оплата за '.length+tail.length);
- if(items.length>max)items=items.slice(0,max-1).trim()+'…';
- return 'Оплата за '+items+tail;
-}
+const fmtN=n=>(+n).toLocaleString('uk-UA',{maximumFractionDigits:2});
+function itemsText(r){return r.items.map(i=>i.qty?i.name+' — '+i.qty+' шт. × '+fmtN(i.price)+' грн':i.name).join('\n')}
 async function handle(file){
  if(!file)return;
  $('promFile').disabled=true;
  try{
   const r=await PromOrder.recognizeFile(file,st);
   const set=(id,v)=>{const e=$(id);e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}))};
-  if(r.order||r.items.length)set('purpose',purposeFrom(r));
+  if(r.items.length)set('items',itemsText(r));
   if(r.ok)set('amount',String(+r.total).replace('.',','));
-  st(r.ok?'Замовлення'+(r.order?' №'+r.order:'')+': '+(+r.total).toLocaleString('uk-UA')+' грн. Перевірте суму й призначення нижче.'
-        :'Суму знайти не вдалося — введіть її вручну. Перевірте також призначення платежу.');
+  st(r.ok?'Замовлення'+(r.order?' №'+r.order:'')+': '+r.items.length+' товар(и), '+fmtN(r.total)+' грн. Перевірте суму й товари нижче.'+($('showItems').checked?'':' Щоб товари були в повідомленні, поставте галочку «Додати товари».')
+        :'Суму знайти не вдалося — введіть її вручну. Перевірте також список товарів.');
   document.getElementById('h-pay').scrollIntoView({behavior:'smooth',block:'start'});
  }catch(e){st('Не вдалося розпізнати файл: '+(e.message||e))}
  finally{$('promFile').disabled=false;$('promFile').value=''}
