@@ -141,7 +141,7 @@ button:disabled{opacity:.45;cursor:default}
 <p class="who" id="status" role="status"></p>
 </section>
 </main>
-<footer style="max-width:640px;margin:auto;padding:0 16px 32px;color:var(--mute);font-size:13px">Версія <span id="ver">2.1</span> від 21.12.2026</footer>
+<footer style="max-width:640px;margin:auto;padding:0 16px 32px;color:var(--mute);font-size:13px">Версія <span id="ver">2.2</span> від 21.12.2026</footer>
 
 <script>
 {
@@ -221,9 +221,10 @@ function update(){
  const text=parts.join('\n\n');
  const body='Оплатити в застосунку банку: '+link;
  $('msg').value=text?text+'\n\n'+body:body;
- $('tg').href='https://t.me/share/url?url='+encodeURIComponent(link)+'&text='+encodeURIComponent(text?text+'\n\nОплатити в застосунку банку:':'Оплатити в застосунку банку:');
  $('open').href=link;
  const full=$('msg').value;
+ // Telegram ставить url першим, а text — після нього; тому все повідомлення передаємо як url, щоб зберегти порядок
+ $('tg').href='https://t.me/share/url?url='+encodeURIComponent(full);
  $('vb').disabled=false;
  $('wa').href='https://wa.me/?text='+encodeURIComponent(full);
 }
