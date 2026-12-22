@@ -106,6 +106,7 @@ button:disabled{opacity:.45;cursor:default}
 <p class="who">У Prom натисніть «Поділитися» на PDF замовлення і виберіть цей застосунок — сума й товари підставляться самі. Або виберіть файл (PDF чи скріншот) вручну.</p>
 <label class="filebtn"><input type="file" id="promFile" accept="application/pdf,.pdf,image/*">Вибрати PDF або скріншот замовлення</label>
 <p class="who" id="promStatus" role="status"></p>
+<label>Телефон покупця <small>заповнюється із замовлення; кнопки Viber, WhatsApp і Telegram відкриють чат саме з ним</small><input id="buyerPhone" type="tel" inputmode="tel" autocomplete="off" placeholder="+380 67 123 45 67"></label>
 </section>
 
 <section aria-labelledby="h-pay">
@@ -141,7 +142,7 @@ button:disabled{opacity:.45;cursor:default}
 <p class="who" id="status" role="status"></p>
 </section>
 </main>
-<footer style="max-width:640px;margin:auto;padding:0 16px 32px;color:var(--mute);font-size:13px">Версія <span id="ver">2.4</span> від 21.12.2026</footer>
+<footer style="max-width:640px;margin:auto;padding:0 16px 32px;color:var(--mute);font-size:13px">Версія <span id="ver">2.5</span> від 22.12.2026</footer>
 
 <script>
 {
@@ -161,6 +162,8 @@ function setWhere(t){$('where').textContent=t}
 
 // рядок перед посиланням; жирним його роблять месенджери: *так* (WhatsApp, Viber) або **так** (Telegram)
 const PAYL='Оплатити в застосунку банку (натисніть посилання — усі реквізити й сума заповняться у вашому банку автоматично):';
+const normPhone=v=>{const d=String(v||'').replace(/\D/g,'');if(/^0\d{9}$/.test(d))return '38'+d;if(/^380\d{9}$/.test(d))return d;return ''};
+window._normPhone=normPhone;
 const bold=(t,st)=>t.replace(PAYL,st==='tg'?'**'+PAYL+'**':'*'+PAYL+'*');
 window._bold=bold;
 // Windows-1251
@@ -228,9 +231,10 @@ function update(){
  $('open').href=link;
  const full=$('msg').value;
  // Telegram ставить url першим, а text — після нього; тому все повідомлення передаємо як url, щоб зберегти порядок
- $('tg').href='https://t.me/share/url?url='+encodeURIComponent(bold(full,'tg'));
+ const ph=normPhone($('buyerPhone').value);
+ $('tg').href=ph?'https://t.me/+'+ph:'https://t.me/share/url?url='+encodeURIComponent(bold(full,'tg'));
  $('vb').disabled=false;
- $('wa').href='https://wa.me/?text='+encodeURIComponent(bold(full,'wa'));
+ $('wa').href='https://wa.me/'+ph+'?text='+encodeURIComponent(bold(full,'wa'));
 }
 window._update=update;
 $('sendImg').addEventListener('change',update);
@@ -332,7 +336,22 @@ async function shareAll(){
 }
 $('share').addEventListener('click',shareAll);
 // Viber обрізає текст із посилання viber://forward (~200 символів), тому — через системне меню
+$('buyerPhone').addEventListener('input',update);
+// Telegram за номером не приймає текст — копіюємо його, щоб вставити в чаті
+$('tg').addEventListener('click',async e=>{
+ const ph=normPhone($('buyerPhone').value);if(!ph||!$('tg').href)return;
+ e.preventDefault();
+ try{await navigator.clipboard.writeText(bold($('msg').value,'tg'))}catch(_){}
+ say('Текст скопійовано — у чаті утримайте палець у полі вводу і натисніть «Вставити». Якщо чат не відкрився, покупець приховав свій номер у Telegram.');
+ location.href=$('tg').href;
+});
 $('vb').addEventListener('click',async()=>{
+ const ph=normPhone($('buyerPhone').value);
+ if(ph){
+  try{await navigator.clipboard.writeText(bold($('msg').value,'wa'))}catch(_){}
+  say('Текст скопійовано — у чаті Viber утримайте палець у полі вводу і натисніть «Вставити». Картинку замовлення можна надіслати через «Поділитися».');
+  location.href='viber://chat?number=%2B'+ph;return;
+ }
  try{await navigator.clipboard.writeText(bold($('msg').value,'wa'))}catch(e){}
  say('У меню виберіть Viber. Текст також скопійовано — якщо що, просто вставте його.');
  await shareAll();
@@ -417,6 +436,7 @@ async function handle(file){
   const set=(id,v)=>{const e=$(id);e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}))};
   if(r.items.length)set('items',itemsText(r));
   setImg(r.image,r.order);
+  {const ph=r.phone;set('buyerPhone',ph?'+'+ph.replace(/^(\d{3})(\d{2})(\d{3})(\d{2})(\d{2})$/,'$1 $2 $3 $4 $5'):'');}
   if(r.ok)set('amount',String(+r.total).replace('.',','));
   st(r.ok?'Замовлення'+(r.order?' №'+r.order:'')+': '+r.items.length+' товар(и), '+fmtN(r.total)+' грн. Перевірте суму й товари нижче.'+($('showItems').checked?'':' Щоб товари були в повідомленні, поставте галочку «Додати товари».')
         :'Суму знайти не вдалося — введіть її вручну. Перевірте також список товарів.');

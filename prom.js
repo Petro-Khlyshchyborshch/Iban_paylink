@@ -75,7 +75,7 @@
   function parseOrder(rows) {
     rows = rows.map(l => typeof l === 'string' ? { t: l, w: null } : l);
     const lines = rows.map(l => l.t);
-    const r = { order: '', items: [], total: '' };
+    const r = { order: '', items: [], total: '', phone: '' };
     const txt = lines.join('\n');
     // номер замовлення: перше число з 6+ цифр після "Замовлення"
     const iz = lines.findIndex(l => /замовлення\s*:/.test(K(l)) && !/інформац/.test(K(l)));
@@ -139,6 +139,13 @@
     if (total && !eq(total) && /2$/.test(String(total)) && eq(+String(total).slice(0, -1))) total = +String(total).slice(0, -1);
     if (!total) total = goods || itemsSum || 0;
     if (total) r.total = String(total);
+    // телефон покупця: перший український номер після "Покупець"
+    const ib = lines.findIndex(l => /покупець/.test(K(l)));
+    for (let i = Math.max(0, ib); i < Math.min(lines.length, ib < 0 ? lines.length : ib + 4); i++) {
+      const seq = lines[i].replace(/[оОoO]/g, '0').match(/[+\d][\d\s()\-]{8,}\d/g) || [];
+      const hit = seq.map(x => x.replace(/\D/g, '').match(/^(?:38)?(0\d{9})$/)).find(Boolean);
+      if (hit) { r.phone = '38' + hit[1]; break; }
+    }
     r.ok = !!(r.total && +r.total > 0);
     r.text = txt;
     return r;
